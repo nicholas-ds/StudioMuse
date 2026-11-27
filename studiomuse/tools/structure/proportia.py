@@ -9,7 +9,7 @@ popped up; calculation errors go to the result label.
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Any, Optional, Tuple
+from typing import Any, Optional
 
 from core.measure.measurement_store import MeasurementEdits, MeasurementStore
 from core.measure.number_parser import NumberParseError, NumberParser
@@ -172,10 +172,6 @@ class ProportiaUI:
         self.collection = self.store.load()
         self.list_view.render(self.collection)
 
-    def get_measurements_file_path(self) -> str:
-        """Saved-dimensions path (the measure popup still reads it)."""
-        return str(self.store.path)
-
     def on_measurement_renamed(self, measurement: Measurement, new_name: str) -> None:
         """Apply an inline rename from the list view and persist it."""
         old_name = measurement.name
@@ -203,41 +199,31 @@ class ProportiaUI:
             return False
         return True
 
-    def show_measurement_popup(
-        self,
-        measurement_value: float = 0.0,
-        unit: str = "px",
-        parent_widget: Any = None,
-    ) -> Optional[Tuple[Any, Any]]:
-        """Open the measure popup; wiring kept as is (the popup task fixes it)."""
+    def on_start_measuring_clicked(self, button: Any) -> None:
+        """Open the measure popup for the last calculated result."""
+        if self._last_result is None:
+            self._widgets["generatedDimension"].set_text("Calculate a value first.")
+            return
         # Imported here so this module stays importable without gi.
         from gi.repository import Gtk
-        from tools.structure.harmonicMeasure import HarmonicMeasureUI
+        from tools.structure.harmonic_measure_dialog import HarmonicMeasureDialog
 
-        try:
-            builder = Gtk.Builder()
-            builder.add_from_file(str(_POPUP_PATH))
-            dialog = next(
-                obj for obj in builder.get_objects() if isinstance(obj, Gtk.Dialog)
-            )
-            parent = parent_widget.get_toplevel() if parent_widget else None
-            if isinstance(parent, Gtk.Window):
-                dialog.set_transient_for(parent)
-            HarmonicMeasureUI(builder, dialog, parent_widget, self)
-            value_label = builder.get_object("measurementValueLabel")
-            if value_label is not None:
-                value_label.set_text(f"{measurement_value:.2f} {unit}")
-            dialog.show()
-            return dialog, builder
-        except Exception as error:  # noqa: BLE001 - a broken popup must not kill the panel
-            log_error(f"Failed to open the measurement popup: {error}", user_visible=False)
-            return None, None
+        builder = Gtk.Builder()
+        builder.add_from_file(str(_POPUP_PATH))
+        parent = button.get_toplevel()
+        HarmonicMeasureDialog(
+            builder,
+            builder.get_object("proportiaPopupDialog"),
+            parent if isinstance(parent, Gtk.Window) else None,
+            self._last_result,
+            self.collection.get_groups(),
+            self._save_popup_measurement,
+        ).show()
 
-    def on_start_measuring_clicked(self, button: Any) -> None:
-        """Open the measure popup from the Start Measuring button."""
-        log_info("Starting Harmonic Measure tool")
-        popup_window, _builder = self.show_measurement_popup(parent_widget=button)
-        if popup_window:
-            log_debug("Harmonic Measure popup window opened successfully")
-        else:
-            log_error("Failed to open the measurement popup window", user_visible=False)
+    def _save_popup_measurement(self, measurement: Measurement) -> None:
+        """Persist a measurement named in the popup and refresh the list."""
+        self.collection.add_measurement(measurement)
+        if not self._save_collection("Failed to save measurement"):
+            return
+        self.load_and_display_measurements()
+        self.populate_group_dropdown()
