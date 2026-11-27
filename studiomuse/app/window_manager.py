@@ -14,13 +14,12 @@ import traceback
 from pathlib import Path
 from typing import Any, Dict, Optional
 
-from core.utils.logging import log_debug, log_error
+from core.utils.studio_log import log_debug, log_error
 from gui.ui_loader import UILoader
 
 NOTEBOOK_CATEGORIES: Dict[str, str] = {
     "analysis": "Analysis",
     "structure": "Structure",
-    "visionlab": "VisionLab",
     "settings": "Settings",
 }
 
@@ -89,7 +88,7 @@ class WindowManager:
             return ProportiaUI(builder)
         if category_id == "settings":
             from core.measure.number_parser import NumberParser
-            from core.settings.settings_panel import SettingsPanel
+            from tools.settings.settings_panel import SettingsPanel
             from core.settings.settings_store import SettingsService, SettingsStore
 
             return SettingsPanel(
@@ -97,7 +96,6 @@ class WindowManager:
                 SettingsService(SettingsStore.for_gimp()),
                 NumberParser(),
             )
-        # visionlab is a placeholder without signal handlers.
         return None
 
     def _add_failed_tab(self, category_id: str, display_name: str, error: Exception) -> None:

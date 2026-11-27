@@ -17,7 +17,7 @@ from core.measure.scaling import ScaleResult, ScalingCalculator
 from core.measure.units import Unit
 from core.models.measurement_models import Measurement, MeasurementCollection
 from core.storage.json_file_store import JsonSaveError
-from core.utils.logging import log_debug, log_error, log_info
+from core.utils.studio_log import log_debug, log_error, log_info
 from gui.css_loader import CssLoader
 from gui.dropdown_filler import DropdownFiller
 from gui.message_presenter import MessagePresenter
