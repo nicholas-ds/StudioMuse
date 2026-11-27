@@ -1,12 +1,12 @@
 /* Proportia Tool Styling */
 
 /* Main application styles */
-#structureNotebook {
+.studiomuse #structureNotebook {
     background-color: #333333;
 }
 
 /* Main title */
-.proportia-title {
+.studiomuse .proportia-title {
     font-size: 24px;
     font-weight: bold;
     color: #e0e0e0;
@@ -15,17 +15,17 @@
 }
 
 /* Universal font settings */
-* {
+.studiomuse, .studiomuse * {
     font-family: "JetBrains Mono", monospace;
 }
 
 /* Ensure emoji support */
-label, button {
+.studiomuse label, .studiomuse button {
     font-family: "JetBrains Mono", "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif;
 }
 
 /* Control bar and buttons */
-#proportiaControlsBox {
+.studiomuse #proportiaControlsBox {
     background-color: #2b2b2b;
     border: 1px solid #444;
     padding: 12px;
@@ -33,7 +33,7 @@ label, button {
     margin-bottom: 15px;
 }
 
-button.control-button {
+.studiomuse button.control-button {
     background-image: linear-gradient(to bottom, #4a4a4a, #333333);
     color: white;
     border-radius: 6px;
@@ -41,12 +41,12 @@ button.control-button {
     border: 1px solid #555;
 }
 
-button.control-button:hover {
+.studiomuse button.control-button:hover {
     background-image: linear-gradient(to bottom, #555555, #3a3a3a);
 }
 
 /* Action buttons */
-button.suggested-action {
+.studiomuse button.suggested-action {
     background-image: linear-gradient(to bottom, #4CAF50, #388E3C);
     color: white;
     border-radius: 6px;
@@ -55,12 +55,12 @@ button.suggested-action {
     border: 1px solid #2d6e30;
 }
 
-button.suggested-action:hover {
+.studiomuse button.suggested-action:hover {
     background-image: linear-gradient(to bottom, #5cb860, #409444);
 }
 
 /* Framed sections for measurements */
-.measurement-frame {
+.studiomuse .measurement-frame {
     background-color: #3a3a3a;
     border: 1px solid #505050;
     border-radius: 6px;
@@ -69,7 +69,7 @@ button.suggested-action:hover {
     box-shadow: 0 2px 4px rgba(0, 0, 0, 0.2);
 }
 
-.frame-title {
+.studiomuse .frame-title {
     font-weight: bold;
     color: #e0e0e0;
     margin-bottom: 8px;
@@ -78,7 +78,7 @@ button.suggested-action:hover {
 }
 
 /* Result display styling */
-.result-display {
+.studiomuse .result-display {
     background-color: rgba(76, 175, 80, 0.15);
     color: #a5d6a7; /* Light green text for dark bg */
     font-weight: bold;
@@ -89,7 +89,7 @@ button.suggested-action:hover {
 }
 
 /* Group headers in the measurements list */
-.group-header {
+.studiomuse .group-header {
     font-weight: bold;
     padding: 8px;
     background-image: linear-gradient(to bottom, #444444, #333333);
@@ -100,7 +100,7 @@ button.suggested-action:hover {
 }
 
 /* Group content area */
-.group-content {
+.studiomuse .group-content {
     background-color: #333333;
     border: 1px solid #555;
     border-top: none;
@@ -110,35 +110,35 @@ button.suggested-action:hover {
 }
 
 /* Measurement items in the grouped list */
-.measurement-item {
+.studiomuse .measurement-item {
     padding: 6px 10px;
     border-bottom: 1px solid rgba(255, 255, 255, 0.1);
     background-color: #383838;
 }
 
-.measurement-item:hover {
+.studiomuse .measurement-item:hover {
     background-color: rgba(76, 175, 80, 0.15);
 }
 
-.measurement-item:last-child {
+.studiomuse .measurement-item:last-child {
     border-bottom: none;
     border-radius: 0 0 6px 6px;
 }
 
 /* Measurement name and value styling */
-.measurement-name {
+.studiomuse .measurement-name {
     font-weight: normal;
     color: #d0d0d0;
 }
 
-.measurement-value {
+.studiomuse .measurement-value {
     font-weight: bold;
     color: #a5d6a7; /* Light green for dark bg */
     letter-spacing: -0.05em;
 }
 
 /* Entry fields */
-entry {
+.studiomuse entry {
     border-radius: 5px;
     padding: 8px;
     border: 1px solid #555;
@@ -146,53 +146,53 @@ entry {
     color: #e0e0e0;
 }
 
-entry:focus {
+.studiomuse entry:focus {
     border-color: #4CAF50;
 }
 
 /* New group entry styling */
-.new-group-entry {
+.studiomuse .new-group-entry {
     margin-top: 8px;
     border-color: #4CAF50;
 }
 
 /* Left pane content styling */
-#measurementSidebarBox {
+.studiomuse #measurementSidebarBox {
     background-color: #333333;
     border-right: 1px solid #505050;
     padding: 10px;
 }
 
 /* Dropdown styling */
-combobox button {
+.studiomuse combobox button {
     border-radius: 5px;
     background-color: #2b2b2b;
     color: #e0e0e0;
     border: 1px solid #555;
 }
 
-combobox button:hover {
+.studiomuse combobox button:hover {
     background-color: #3a3a3a;
 }
 
 /* Scrolled window styling */
-scrolledwindow {
+.studiomuse scrolledwindow {
     border: none;
 }
 
-viewport {
+.studiomuse viewport {
     background-color: #333333;
 }
 
 /* Sidebar panel */
-.sidebar-panel {
+.studiomuse .sidebar-panel {
     background-color: #f5f5f5;
     border-right: 1px solid alpha(#999, 0.2);
     padding: 12px;
 }
 
 /* Section headers in sidebar */
-.section-header {
+.studiomuse .section-header {
     font-weight: bold;
     font-size: 16px;
     margin-top: 12px;
@@ -201,14 +201,14 @@ viewport {
 }
 
 /* Action buttons - maintain GIMP styling but add slight enhancements */
-.action-button {
+.studiomuse .action-button {
     border-radius: 4px;
 }
 
 /* Additional styles for GIMP dark theme integration */
 
 /* Ensure notebook tabs match the theme */
-notebook tab {
+.studiomuse notebook tab {
     background-color: #333333;
     color: #d0d0d0;
     border-color: #505050;
@@ -216,78 +216,55 @@ notebook tab {
     padding: 7px;
 }
 
-notebook tab:checked {
+.studiomuse notebook tab:checked {
     background-color: #404040;
 }
 
 /* Style scrollbars to match dark theme */
-scrollbar {
+.studiomuse scrollbar {
     background-color: #333333;
     border: none;
 }
 
-scrollbar slider {
+.studiomuse scrollbar slider {
     background-color: #505050;
     border-radius: 6px;
     min-width: 8px;
     min-height: 8px;
 }
 
-scrollbar slider:hover {
+.studiomuse scrollbar slider:hover {
     background-color: #606060;
 }
 
 /* Style GtkBox containers to avoid white borders */
-box {
+.studiomuse box {
     background-color: transparent;
 }
 
 /* Fix for frame headers */
-frame > border {
+.studiomuse frame > border {
     border-width: 0px;
 }
 
 /* Make sure frame background is consistent */
-.measurement-frame > box {
+.studiomuse .measurement-frame > box {
     background-color: #3a3a3a;
 }
 
-/* Ensure tooltips match theme */
-tooltip {
-    background-color: #505050;
-    color: #e0e0e0;
-    border: 1px solid #666;
-}
-
 /* Style buttons inside the measurement area */
-.measurement-item button {
+.studiomuse .measurement-item button {
     background: none;
     border: none;
     color: #a0a0a0;
 }
 
-.measurement-item button:hover {
+.studiomuse .measurement-item button:hover {
     color: #e0e0e0;
     background-color: rgba(255, 255, 255, 0.1);
 }
 
 /* Focus styles for entries */
-entry:focus {
+.studiomuse entry:focus {
     background-color: #2f2f2f;
 }
-
-/* Dropdown popup styling */
-menu {
-    background-color: #2b2b2b;
-    color: #e0e0e0;
-    border: 1px solid #505050;
-}
-
-menuitem {
-    padding: 5px;
-}
-
-menuitem:hover {
-    background-color: #4CAF50;
-    color: white;
-} 
