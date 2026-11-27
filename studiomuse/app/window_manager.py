@@ -3,6 +3,7 @@
 
 import os
 from gi.repository import Gtk, Gimp
+from core.utils.logging import log_debug
 from core.utils.ui import UILoader
 from tools.analysis.colorbitmagic.colorBitMagic import ColorBitMagic  # Add this import
 
@@ -27,24 +28,21 @@ class WindowManager:
         Loads the main window shell and initializes UI components.
         Following the "Main UI Rule" from suiteUpdate.md for instant loading.
         """
-        try:
-            # Load the main shell and get both builder and widgets
-            self.main_builder, self.main_window, self.main_stack = self.ui_loader.load_main_shell()
-            
-            # Connect destroy signal directly to the window
-            self.main_window.connect("destroy", self.on_main_window_destroy)
-            
-            # Connect other main window signals
-            self.main_builder.connect_signals(self)
-            
-            # Load notebooks
-            self.load_notebooks()
-            
-            self.main_window.show_all()
-            
-        except Exception as e:
-            Gimp.message(f"Error loading main UI: {e}")
-            print(f"Error loading main UI: {e}")
+        # Load the main shell and get both builder and widgets.
+        # Any failure must propagate to the caller (which reports it and
+        # returns an error) instead of leaving Gtk.main() without a window.
+        self.main_builder, self.main_window, self.main_stack = self.ui_loader.load_main_shell()
+        
+        # Connect destroy signal directly to the window
+        self.main_window.connect("destroy", self.on_main_window_destroy)
+        
+        # Connect other main window signals
+        self.main_builder.connect_signals(self)
+        
+        # Load notebooks
+        self.load_notebooks()
+        
+        self.main_window.show_all()
     
     def load_notebooks(self):
         """
@@ -61,10 +59,10 @@ class WindowManager:
             
             for category_id, display_name in notebook_categories.items():
                 try:
-                    Gimp.message(f"Loading notebook: {category_id}")
+                    log_debug(f"Loading notebook: {category_id}")
                     notebook_builder = self.ui_loader.load_notebook(category_id)
                     if notebook_builder:
-                        Gimp.message(f"Successfully loaded builder for {category_id}")
+                        log_debug(f"Successfully loaded builder for {category_id}")
                         notebook = notebook_builder.get_object(f"{category_id}Notebook")
                         if notebook:
                             self.main_stack.add_titled(notebook, category_id, display_name)
@@ -72,13 +70,13 @@ class WindowManager:
                             
                             # Connect signals based on category
                             if category_id == "analysis":
-                                Gimp.message("Connecting analysis signals")
+                                log_debug("Connecting analysis signals")
                                 color_bit_magic = ColorBitMagic()
                                 color_bit_magic.set_builder(notebook_builder)
                                 self.tool_handlers["analysis"] = color_bit_magic
                                 notebook_builder.connect_signals(color_bit_magic)
                             elif category_id == "structure":
-                                Gimp.message("Attempting to connect structure signals")
+                                log_debug("Attempting to connect structure signals")
                                 try:
                                     from tools.structure.proportia import ProportiaUI
                                     proportia_ui = ProportiaUI(notebook_builder)
@@ -98,7 +96,7 @@ class WindowManager:
                                     )
                                     self.tool_handlers["settings"] = settings_controller
                                     notebook_builder.connect_signals(settings_controller)
-                                    Gimp.message("Settings controller initialized")
+                                    log_debug("Settings controller initialized")
                                 except Exception as e:
                                     error_msg = f"Error initializing settings controller: {str(e)}"
                                     Gimp.message(error_msg)
@@ -154,4 +152,4 @@ class WindowManager:
     # Additional handlers from analysis_notebook.xml
     def on_close_clicked(self, button):
         print("Close button clicked")
-        Gimp.message("Close button clicked") 
+        log_debug("Close button clicked")

@@ -14,40 +14,22 @@
 # You should have received a copy of the GNU General Public License
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-import sys
+import glob
 import os
+import sys
 import traceback
 
 # Get the absolute path to the plugin directory
 plugin_dir = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, plugin_dir)  # Add plugin dir to path
+sys.path.insert(0, plugin_dir)  # Add plugin dir to path so core/, tools/ and app/ import as packages
 
-# Add vendored packages
-vendored_path = os.path.join(plugin_dir, "vendored")
-if os.path.exists(vendored_path) and vendored_path not in sys.path:
-    sys.path.insert(0, vendored_path)
+import gi
 
-# Add core module path explicitly
-core_path = os.path.join(plugin_dir, "core")
-if os.path.exists(core_path) and core_path not in sys.path:
-    sys.path.insert(0, core_path)
-
-try:
-    import gi
-    gi.require_version('Gimp', '3.0')
-    from gi.repository import Gimp
-    gi.require_version('GimpUi', '3.0')
-    from gi.repository import GimpUi
-    from gi.repository import Gtk, GLib, Gio
-    
-    # Only import after paths are set
-    from app.window_manager import WindowManager
-except Exception as e:
-    # Print detailed import error to help with debugging
-    error_trace = traceback.format_exc()
-    print(f"Import error: {e}\n{error_trace}")
-    # Exit early if we can't import basics
-    sys.exit(1)
+gi.require_version('Gimp', '3.0')
+from gi.repository import Gimp
+gi.require_version('GimpUi', '3.0')
+from gi.repository import GimpUi
+from gi.repository import Gtk, GLib
 
 class StudioMuse(Gimp.PlugIn):
     ## Plugin query definition
@@ -60,13 +42,19 @@ class StudioMuse(Gimp.PlugIn):
     ## Plugin create procedure
     def do_create_procedure(self, name):
         if name == 'studio-muse-test':
-            # Simple test procedure that doesn't rely on UI
+            # Test procedure that verifies the UI can be built without showing it
             procedure = Gimp.ImageProcedure.new(self, name,
                                                 Gimp.PDBProcType.PLUGIN,
                                                 self.run_test, None)
             procedure.set_image_types("*")
             procedure.set_menu_label("StudioMuse Test")
             procedure.add_menu_path('<Image>/Extensions/StudioMuse/')
+            procedure.set_documentation(
+                "StudioMuse self-test",
+                "Imports the window manager and builds every notebook UI, "
+                "reporting any failure",
+                name)
+            procedure.set_attribution("StudioMuse", "StudioMuse", "2024")
             return procedure
         else:
             # Regular procedure
@@ -76,7 +64,7 @@ class StudioMuse(Gimp.PlugIn):
             procedure.set_image_types("*")
             procedure.set_menu_label("StudioMuse Suite")
             procedure.add_menu_path('<Image>/Extensions/StudioMuse/')
-            
+
             procedure.set_documentation(
                 "StudioMuse - Art tools suite",
                 "A comprehensive suite of tools for traditional artists",
@@ -84,49 +72,50 @@ class StudioMuse(Gimp.PlugIn):
             procedure.set_attribution("StudioMuse", "StudioMuse", "2024")
             return procedure
 
-    ## Test procedure for basic functionality check
+    ## Test procedure: imports the composition root and builds every notebook XML
     def run_test(self, procedure, run_mode, image, drawables, config, run_data):
+        failures = []
         try:
-            Gimp.message("StudioMuse test procedure executed successfully!")
-            print("StudioMuse test procedure executed successfully!")
-            
-            # Print path info for debugging
-            Gimp.message(f"Python path: {sys.path}")
-            
-            return procedure.new_return_values(Gimp.PDBStatusType.SUCCESS, GLib.Error())
-        except Exception as e:
-            error_trace = traceback.format_exc()
-            error_message = f"Test error: {e}\n{error_trace}"
-            Gimp.message(error_message)
-            print(error_message)
+            from app.window_manager import WindowManager  # noqa: F401 - import is the check
+        except Exception:
+            Gimp.message(traceback.format_exc())
             return procedure.new_return_values(Gimp.PDBStatusType.EXECUTION_ERROR, GLib.Error())
+
+        notebook_paths = sorted(glob.glob(os.path.join(plugin_dir, "ui", "*", "*_notebook.xml")))
+        if not notebook_paths:
+            failures.append(f"no ui/<category>/<category>_notebook.xml files found under {plugin_dir}")
+
+        for xml_path in notebook_paths:
+            category = os.path.basename(xml_path).removesuffix("_notebook.xml")
+            try:
+                builder = Gtk.Builder()
+                builder.add_from_file(xml_path)
+                if builder.get_object(f"{category}Notebook") is None:
+                    failures.append(f"{xml_path}: no object named '{category}Notebook'")
+            except Exception as e:
+                failures.append(f"{xml_path}: {e}")
+
+        if failures:
+            Gimp.message("StudioMuse self-test failures:\n" + "\n".join(failures))
+            return procedure.new_return_values(Gimp.PDBStatusType.EXECUTION_ERROR, GLib.Error())
+
+        return procedure.new_return_values(Gimp.PDBStatusType.SUCCESS, GLib.Error())
 
     ## Main execution logic
     def run(self, procedure, run_mode, image, drawables, config, run_data):
+        if run_mode != Gimp.RunMode.INTERACTIVE:
+            return procedure.new_return_values(Gimp.PDBStatusType.CALLING_ERROR, GLib.Error())
         try:
-            # Initialize UI
             GimpUi.init("studio-muse")
-            
-            # Print debug info
-            print(f"Plugin directory: {plugin_dir}")
-            print(f"Python path: {sys.path}")
-            
-            try:
-                window_manager = WindowManager()
-                window_manager.load_main_ui()
-                Gtk.main()
-            except Exception as e:
-                error_trace = traceback.format_exc()
-                error_message = f"UI error: {e}\n{error_trace}"
-                Gimp.message(error_message)
-                print(error_message)
-                return procedure.new_return_values(Gimp.PDBStatusType.EXECUTION_ERROR, GLib.Error())
 
-        except Exception as e:
-            error_trace = traceback.format_exc()
-            error_message = f"An error occurred: {e}\n{error_trace}"
-            Gimp.message(error_message)
-            print(error_message)
+            # Imported here so a broken tool import surfaces as a procedure error
+            # (via the handler below) instead of killing the plugin at query time.
+            from app.window_manager import WindowManager
+
+            WindowManager().load_main_ui()
+            Gtk.main()
+        except Exception:
+            Gimp.message(traceback.format_exc())
             return procedure.new_return_values(Gimp.PDBStatusType.EXECUTION_ERROR, GLib.Error())
 
         return procedure.new_return_values(Gimp.PDBStatusType.SUCCESS, GLib.Error())
