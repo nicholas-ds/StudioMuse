@@ -1,7 +1,5 @@
-import logging
-from typing import Tuple, Optional, List, Dict, Any
+from typing import Tuple, Optional
 import os
-import json
 
 import gi
 gi.require_version('Gimp', '3.0')
@@ -13,32 +11,24 @@ from core.utils.logging import log_info, log_error, log_warning, log_debug, setu
 # Replace basic logging setup with StudioMuse logger
 logger = setup_studio_logger("proportia")
 
-from core.utils.tools.structure.structure_utilities import (
-    scale_by_sqrt2, 
-    group_measurements,
-    get_unique_groups,
-    apply_css_class
-)
+from core.utils.tools.structure.structure_utilities import scale_by_sqrt2
 
-from core.utils.file_io import (
-    get_plugin_storage_path,
-    save_json_data,
-    load_json_data,
-    normalize_measurement_data
-)
+from core.measure.measurement_store import MeasurementEdits, MeasurementStore
+from core.storage.json_file_store import JsonSaveError
 
 from core.utils.ui import (
     connect_signals,
     collect_widgets,
     get_widget_value,
     show_message,
-    populate_dropdown,
     cleanup_resources,
     load_css_for_plugin,
     DialogBuilder
 )
 
 from core.models.measurement_models import Measurement, MeasurementCollection
+
+from tools.structure.measurement_list_view import MeasurementListView
 
 from core.utils.validation import validate_required_field, validate_numeric, validate_and_show_errors
 
@@ -131,7 +121,14 @@ class ProportiaUI:
         self.widgets["newGroupName"].set_visible(False)
         self.widgets["newGroupName"].hide()
         
-        self.current_measurements = []
+        self.store = MeasurementStore.for_gimp()
+        # Set before any UI method can read it; the idle load replaces this.
+        self.collection = MeasurementCollection(name="Imported Measurements")
+        self.list_view = MeasurementListView(
+            self.widgets["measurementGroupBox"],
+            self.on_measurement_renamed,
+            self.on_measurement_deleted,
+        )
         
         self.harmonic_measure = None
         
@@ -191,13 +188,8 @@ class ProportiaUI:
         self.widgets["generatedDimension"].set_text(formatted_result)
 
     def get_measurements_file_path(self) -> str:
-        """Get the path to the measurements file"""
-        file_path = get_plugin_storage_path("data/tools/structure/saved_dimensions.json", "studiomuse")
-        
-        log_debug(f"Measurements file path: {file_path}")
-        log_debug(f"File exists: {os.path.exists(file_path)}")
-        
-        return file_path
+        """Get the measurements file path (harmonicMeasure still calls this)"""
+        return str(self.store.path)
     
     def populate_group_dropdown(self):
         """Populate the group dropdown with existing groups"""
@@ -217,32 +209,9 @@ class ProportiaUI:
             dropdown.set_active(0)
     
     def load_and_display_measurements(self) -> None:
-        """Load measurements from JSON file and display them in the UI"""
-        for child in self.widgets["measurementGroupBox"].get_children():
-            self.widgets["measurementGroupBox"].remove(child)
-        
-        file_path = self.get_measurements_file_path()
-        raw_data = load_json_data(file_path, default=[])
-        
-        self.collection = MeasurementCollection.from_dict(raw_data)
-        self.current_measurements = self.collection.measurements
-        
-        if not self.current_measurements:
-            label = Gtk.Label(label="No saved measurements found")
-            label.set_halign(Gtk.Align.START)
-            label.set_margin_top(10)
-            label.show()
-            self.widgets["measurementGroupBox"].add(label)
-            return
-        
-        grouped_measurements = {}
-        for group in self.collection.get_groups():
-            grouped_measurements[group] = self.collection.get_measurements_by_group(group)
-        
-        for group_name, items in grouped_measurements.items():
-            self.create_group_ui(group_name, items)
-        
-        self.widgets["measurementGroupBox"].show_all()
+        """Load measurements through the store and rebuild the list UI"""
+        self.collection = self.store.load()
+        self.list_view.render(self.collection)
     
     def on_save_dimension_clicked(self, button):
         """Handle save dimension button click"""
@@ -278,29 +247,31 @@ class ProportiaUI:
             unit=unit
         )
         
-        if not hasattr(self, 'collection'):
-            self.collection = MeasurementCollection(name="Proportia Measurements")
-            self.current_measurements = self.collection.measurements
-        
         self.collection.add_measurement(new_measurement)
         
-        # Save to file
-        file_path = self.get_measurements_file_path()
-        if save_json_data(self.collection.to_dict(), file_path, indent=2):
-            success_msg = f"Measurement '{name}' saved successfully"
-            log_info(success_msg)
-            show_message(success_msg, Gtk.MessageType.INFO)
-            
-            self.widgets["measurementNameEntry"].set_text("")
-            self.widgets["measurementValueEntry"].set_text("")
-            self.widgets["generatedDimension"].set_text("")
-            
-            self.load_and_display_measurements()
-            self.populate_group_dropdown()
-        else:
-            error_msg = "Failed to save measurement"
-            log_error(error_msg)
-            show_message(error_msg, Gtk.MessageType.ERROR)
+        if not self._save_collection("Failed to save measurement"):
+            return
+        
+        success_msg = f"Measurement '{name}' saved successfully"
+        log_info(success_msg)
+        show_message(success_msg, Gtk.MessageType.INFO)
+        
+        self.widgets["measurementNameEntry"].set_text("")
+        self.widgets["measurementValueEntry"].set_text("")
+        self.widgets["generatedDimension"].set_text("")
+        
+        self.load_and_display_measurements()
+        self.populate_group_dropdown()
+    
+    def _save_collection(self, error_message: str) -> bool:
+        """Persist the collection through the store; False after showing ``error_message``"""
+        try:
+            self.store.save(self.collection)
+        except JsonSaveError:
+            log_error(error_message)
+            show_message(error_message, Gtk.MessageType.ERROR)
+            return False
+        return True
     
     def get_selected_group(self) -> str:
         """Get the selected group or create a new one"""
@@ -317,188 +288,26 @@ class ProportiaUI:
         else:
             return "Default"
     
-    def create_group_ui(self, group_name: str, measurements: List[Dict[str, Any]]) -> None:
-        """Create UI elements for a measurement group with improved styling"""
+    def on_measurement_renamed(self, measurement: Measurement, new_name: str) -> None:
+        """Apply an inline rename from the list view and persist it"""
+        old_name = measurement.name
+        self.collection = MeasurementEdits.rename(self.collection, measurement, new_name)
 
-        group_container = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
-        group_container.set_margin_bottom(12)
-        
-        header = Gtk.Button()
-        header.set_relief(Gtk.ReliefStyle.NONE)
-        header_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL)
-        header_box.set_spacing(8)
-        
-        expander = Gtk.Expander()
-        expander.set_expanded(True)
-        expander.set_label("")
-        
-        header_label = Gtk.Label(label=group_name)
-        header_label.set_halign(Gtk.Align.START)
-        header_label.set_hexpand(True)
-        header_box.pack_start(header_label, True, True, 0)
-        
-        arrow_icon = Gtk.Image.new_from_icon_name("pan-down-symbolic", Gtk.IconSize.MENU)
-        header_box.pack_end(arrow_icon, False, False, 0)
-        
-        header.add(header_box)
-        apply_css_class(header, "group-header")
-        
-        header.connect("clicked", self.on_group_header_clicked, expander)
-        
-        group_container.pack_start(header, False, False, 0)
-        
-        content_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
-        content_box.set_margin_start(0)
-        content_box.set_margin_end(0)
-        content_box.set_margin_top(0)
-        content_box.set_margin_bottom(0)
-        apply_css_class(content_box, "group-content")
-        
-        expander.add(content_box)
-        group_container.pack_start(expander, False, False, 0)
-        
-        for i, measurement in enumerate(measurements):
-            measurement_box = self.create_measurement_item_ui(measurement)
-            if i == len(measurements) - 1:
-                measurement_box.get_style_context().add_class("last-item")
-            content_box.add(measurement_box)
-        
-        self.widgets["measurementGroupBox"].add(group_container)
-    
-    def on_group_header_clicked(self, button, expander):
-        """Toggle the expander when the header is clicked"""
-        expanded = expander.get_expanded()
-        expander.set_expanded(not expanded)
-    
-    def create_measurement_item_ui(self, measurement: Measurement) -> Gtk.Box:
-        """Create UI for a single measurement item with improved styling"""
-        item_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL)
-        item_box.set_margin_top(0)
-        item_box.set_margin_bottom(0)
-        apply_css_class(item_box, "measurement-item")
-        
-        name_label = Gtk.Label(label=measurement.name)
-        name_label.set_halign(Gtk.Align.START)
-        name_label.set_hexpand(True)
-        apply_css_class(name_label, "measurement-name")
-        item_box.pack_start(name_label, True, True, 5)
-        
-        value_text = f"{measurement.value:.2f} {measurement.unit}"
-        value_label = Gtk.Label(label=value_text)
-        value_label.set_halign(Gtk.Align.END)
-        apply_css_class(value_label, "measurement-value")
-        
-        button_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL)
-        button_box.set_spacing(2)
-        
-        edit_button = Gtk.Button()
-        edit_button.set_relief(Gtk.ReliefStyle.NONE)
-        edit_button.set_tooltip_text(f"Edit {measurement.name}")
-        edit_icon = Gtk.Image.new_from_icon_name("document-edit-symbolic", Gtk.IconSize.SMALL_TOOLBAR)
-        edit_button.add(edit_icon)
-        edit_button.connect("clicked", self.on_edit_measurement, measurement)
-        
-        delete_button = Gtk.Button()
-        delete_button.set_relief(Gtk.ReliefStyle.NONE)
-        delete_button.set_tooltip_text(f"Delete {measurement.name}")
-        delete_icon = Gtk.Image.new_from_icon_name("edit-delete-symbolic", Gtk.IconSize.SMALL_TOOLBAR)
-        delete_button.add(delete_icon)
-        delete_button.connect("clicked", self.on_delete_measurement, measurement)
-        
-        button_box.pack_start(edit_button, False, False, 0)
-        button_box.pack_start(delete_button, False, False, 0)
-        
-        item_box.pack_end(button_box, False, False, 5)
-        item_box.pack_end(value_label, False, False, 5)
-        
-        return item_box
-    
-    def on_edit_measurement(self, button, measurement):
-        """Handle edit button click by enabling inline editing"""
-        item_box = button.get_parent().get_parent()
-        
-        name_label = item_box.get_children()[0]
-        entry = Gtk.Entry()
-        entry.set_text(measurement.name)
-        entry.set_has_frame(False)
-        apply_css_class(entry, "measurement-name-edit")
-        
-        item_box.remove(name_label)
-        item_box.pack_start(entry, True, True, 5)
-        item_box.reorder_child(entry, 0)
-        
-        button_box = button.get_parent()
-        button_box.remove(button)
-        
-        save_button = Gtk.Button()
-        save_button.set_relief(Gtk.ReliefStyle.NONE)
-        save_button.set_tooltip_text("Save changes")
-        save_icon = Gtk.Image.new_from_icon_name("document-save-symbolic", Gtk.IconSize.SMALL_TOOLBAR)
-        save_button.add(save_icon)
-        
-        save_button.connect("clicked", self.on_save_edit, measurement, entry)
-        
-        cancel_button = Gtk.Button()
-        cancel_button.set_relief(Gtk.ReliefStyle.NONE)
-        cancel_button.set_tooltip_text("Cancel editing")
-        cancel_icon = Gtk.Image.new_from_icon_name("window-close-symbolic", Gtk.IconSize.SMALL_TOOLBAR)
-        cancel_button.add(cancel_icon)
-        cancel_button.connect("clicked", self.on_cancel_edit, measurement, item_box)
-        
-        button_box.pack_start(save_button, False, False, 0)
-        button_box.pack_start(cancel_button, False, False, 0)
-        
-        item_box.show_all()
-        
-        entry.grab_focus()
-        
-        entry.connect("activate", self.on_save_edit, measurement, entry)
+        if not self._save_collection("Failed to save changes"):
+            return
 
-    def on_save_edit(self, widget, measurement, entry):
-        """Save the edited measurement name"""
-        new_name = entry.get_text().strip()
-        
-        if new_name and new_name != measurement.name:
-            old_name = measurement.name
-            measurement.name = new_name
-            
-            file_path = self.get_measurements_file_path()
-            if save_json_data(self.collection.to_dict(), file_path, indent=2):
-                self.load_and_display_measurements()
-                log_info(f"Renamed measurement from '{old_name}' to '{new_name}'")
-            else:
-                show_message("Failed to save changes", Gtk.MessageType.ERROR)
-        else:
-            self.load_and_display_measurements()
+        self.list_view.render(self.collection)
+        log_info(f"Renamed measurement from '{old_name}' to '{new_name}'")
 
-    def on_cancel_edit(self, widget, measurement, item_box):
-        """Cancel editing and revert to normal view"""
-        self.load_and_display_measurements()
+    def on_measurement_deleted(self, measurement: Measurement) -> None:
+        """Apply a delete from the list view and persist it"""
+        self.collection = MeasurementEdits.remove(self.collection, measurement)
 
-    def on_delete_measurement(self, button, measurement):
-        """Handle delete button click"""
-        dialog = Gtk.MessageDialog(
-            transient_for=None,
-            flags=0,
-            message_type=Gtk.MessageType.QUESTION,
-            buttons=Gtk.ButtonsType.YES_NO,
-            text=f"Delete measurement '{measurement.name}'?"
-        )
-        response = dialog.run()
-        dialog.destroy()
-        
-        if response == Gtk.ResponseType.YES:
-            self.current_measurements = [m for m in self.current_measurements 
-                                         if not (m.name == measurement.name and m.value == measurement.value)]
-            
-            self.collection.measurements = self.current_measurements
-            
-            file_path = self.get_measurements_file_path()
-            if save_json_data(self.collection.to_dict(), file_path, indent=2):
-                self.load_and_display_measurements()
-                self.populate_group_dropdown()
-            else:
-                show_message("Failed to save changes", Gtk.MessageType.ERROR)
+        if not self._save_collection("Failed to save changes"):
+            return
+
+        self.list_view.render(self.collection)
+        self.populate_group_dropdown()
 
     def show_measurement_popup(self, measurement_value=0.0, unit="px", parent_widget=None):
         """Create and display the measurement popup window"""
