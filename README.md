@@ -1,177 +1,71 @@
 # StudioMuse
 
-## Overview
+StudioMuse is a GIMP plugin suite for traditional artists. Its tools support work with physical media such as paint and pastels.
 
-StudioMuse is a plugin based suite of tools and mini applications built to enhance artistic workflows with physical media such as oil paint, pastels, or watercolors, by integrating advanced color analysis and AI features. The tools are designed and built with traditional artists in mind. The first complete tool, **colorBitMagic**, assists artists in coordinating colors from reference images to their physical palettes, such as a particular set of oil pastels or a specific set of watercolor paints.
+ColorBitMagic matches colors from reference photos to physical paint sets. It uses a local FastAPI backend and LLM providers to analyze palettes, suggest physical color matches, and give mixing suggestions.
 
-Physical palettes are generated using Perplexity's web search API. Physical palettes are saved as JSON files to store for repeated use and future tools to utilize.
+## Architecture
 
-### Technical Requirements
+```
+GIMP Plugin (GTK 3)
+      │
+      │  HTTP (urllib)
+      ▼
+FastAPI Backend (localhost:8000)
+      │
+      ├──▶ Google Gemini
+      └──▶ Perplexity Sonar
+```
 
-- **Platform**: GIMP 3.x
-- **Backend**: Python, Perplexity Sonar API, Google Gemini API
+## Tech Stack
+
+- **Plugin**: Python, GTK 3 (PyGObject), GIMP 3.x plugin API
+- **Backend**: FastAPI, Uvicorn (localhost:8000)
+- **LLM Providers**: Google Gemini, Perplexity Sonar
+
+## Tools
+
+**ColorBitMagic**  
+Matches colors from a reference image to a physical art supply palette. First, generate a digital copy of your physical palette (e.g. "Mont Marte 52 Piece Oil Pastel Kit"). Then run palette demystification. The LLM gives a color match and mixing suggestions for each color in your GIMP palette.
+
+## Setup
 
 ### Environment Variables
 
-Required API keys:
-
-- `PERPLEXITY_KEY`: For color matching and physical palette generation
-- `GEMINI_API_KEY`: For advanced AI features and analysis
-
-You can set these using:
-
 ```bash
-export PERPLEXITY_KEY='your-perplexity-key'
 export GEMINI_API_KEY='your-gemini-key'
+export PERPLEXITY_KEY='your-perplexity-key'
 ```
 
-### Development Status
+### Install the Plugin
 
-- **ColorBitMagic Plugin**: ✅ Complete!
+```bash
+# macOS/Linux
+bash studiomuse/install.sh
 
-  - Full palette analysis and matching
-  - Physical palette generation
-  - LLM-powered color theory assistance
+# Windows (Git Bash)
+bash studiomuse/install_windows.sh
+```
 
-- **Proportia Plugin**: 🚧 In Development
+Manual (Windows): copy the `studiomuse` folder to `%APPDATA%\GIMP\3.0\plug-ins\`.
 
-  - Measurement and scaling tools
-  - Canvas planning
+### Run the Backend
 
-- **VisionLab**: 📋 Planned
+```bash
+cd studiomuse/backend
+pip install -r requirements.txt
+uvicorn api:app --reload
+```
 
-  - Vision model based tools TBD
+### Launch
 
-### Configuration
+Open GIMP → open any image → **Extensions > StudioMuse > StudioMuse Suite**
 
-Configuration files are stored in:
+## How ColorBitMagic Works
 
-- Windows: `%APPDATA%\GIMP\3.0\studiomuse\`
-- Mac: `~/Library/Application Support/GIMP/3.0/studiomuse\`
-
-The plugin supports configuration through:
-
-1. Environment variables (highest priority)
-2. User configuration files
-3. Default configurations
-
-### Installation
-
-1. Ensure GIMP 3.x is installed.
-2. Clone the repository:
-   ```bash
-   git clone https://github.com/nicholas-ds/StudioMuse.git
-   ```
-3. Navigate to the `StudioMuse/plugins` directory and run the installation script:
-
-   ```bash
-   # On macOS/Linux:
-   ./install.sh
-
-   # On Windows (Git Bash only):
-   bash install_windows.sh
-   ```
-
-4. Set the `PERPLEXITY_KEY` environment variable with your API key:
-   ```bash
-   export PERPLEXITY_KEY='your-api-key-here'
-   ```
-5. Install Python dependencies:
-   ```bash
-   pip install -r requirements.txt
-   ```
-
-### 🚟 Windows Setup
-
-#### 📁 Manual Installation (No Terminal Required)
-
-1. Download or unzip the `StudioMuse` plugin folder.
-2. Navigate to:
-   ```
-   C:\Users\<YourUsername>\AppData\Roaming\GIMP\3.0\plug-ins\
-   ```
-3. Copy the entire `studiomuse` folder into that directory:
-   ```
-   C:\Users\<YourUsername>\AppData\Roaming\GIMP\3.0\plug-ins\studiomuse
-   ```
-4. Inside that folder, confirm this file exists:
-   ```
-   studiomuse.py
-   ```
-5. Open GIMP
-6. Open or create a new image (important!)
-7. Navigate to:
-   ```
-   Extensions → StudioMuse → StudioMuse Suite
-   ```
-
-🎉 The plugin will now launch.
-
-#### 🧱️ Troubleshooting
-
-If StudioMuse does not appear in the Extensions menu:
-
-- Ensure the full folder structure was copied, not just the Python file
-- Restart GIMP
-- Make sure an image is open — the menu will be greyed out otherwise
-
-### Usage
-
-1. Open a reference photo in GIMP.
-2. Navigate to Extensions > StudioMuse > StudioMuse Suite to open the main application window.
-3. The suite contains several tools organized into categories:
-   - **Analysis**: Color matching and palette tools
-   - **Structure**: Image composition tools
-   - **VisionLab**: Advanced visualization features (Coming Soon)
-   - **Settings**: Configuration options
-
-### ColorBitMagic Analysis Tools
-
-#### Palette Demystifyer
-
-This tool teaches you practical color matching theory by bridging the gap between your physical art supplies and
-your reference photos.
-
-1. In the Analysis tab, select the "Palette Demystifyer" tool
-2. Select your GIMP palette from the dropdown
-3. Select your physical palette from the second dropdown
-4. Click "Submit" to analyze
-5. Results will show:
-   - Color swatches for visual reference
-   - RGB values for digital colors
-   - Matching physical colors from your art supplies
-   - Mixing suggestions for complex colors
-
-#### Physical Palette Creator
-
-1. Click "Add Physical Palette" in the Analysis tab
-2. Enter a description of your art supplies, including:
-   - Brand name
-   - Number of colors in the set
-   - Product name/line
-     Example: "Mont Marte 52 Piece Oil Pastel Kit"
-3. Click "Generate" to create a digital version of your physical palette
-4. Review the results and click "Save" to store for future use
-
-## How it works
-
-### Step 1: Create a physical palette
-
-1. Click "Add Physical Palette" button.
-2. In the dialog that appears, describe the art kit you are using. It is helpful to include the brand, number of items in the set, and (if the kit has it) the names of the kit itself.
-   ex. "Mont Marte 52 Piece Oil Pastel Kit"
-3. Click "generate", wait for LLM response.
-4. The LLM will return a list of colors that are in the physical palette.
-5. If you are happy with the results, click "Save".
-
-### Step 2: Demystify your physical palette
-
-1. Once you have saved at least one physical palette, navigate to the home page of the Palette Demystifyer function.
-2. Select the GIMP palette you generated earlier in the first palette dropdown.
-3. Select the physical paletted you saved in the previous step.
-4. Click "Submit", wait for LLM response.
-5. The LLM will return the list of colors in your GIMP palette, matched with the closest physical palette color in your set.
+1. **Create a physical palette**: describe your art supplies (brand, size, product name) and the LLM generates a color list you can save for reuse.
+2. **Demystify your palette**: select a GIMP palette and a saved physical palette, then submit. The LLM maps each digital color to the closest physical color in your set, with mixing suggestions where needed.
 
 ## License
 
-This project is licensed under the terms of the [LICENSE](LICENSE) file.
+[LICENSE](LICENSE)
