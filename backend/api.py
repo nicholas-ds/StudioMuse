@@ -1,150 +1,109 @@
-from fastapi import FastAPI, HTTPException
-import uvicorn
-from pydantic import BaseModel
-from typing import Dict, Any, List, Optional
+"""FastAPI layer: wires HTTP to the palette services and maps errors to codes.
+
+Contract: docs/api-contract.md. Run from backend/ with `uvicorn api:app`.
+"""
+
 import logging
-import json
-from datetime import datetime
+import os
+from collections.abc import Callable, Mapping
+from dataclasses import asdict
+from typing import Any
 
-# Configure logging with more detail
-logging.basicConfig(
-    level=logging.INFO,
-    format='%(asctime)s - %(name)s - %(levelname)s - %(message)s',
-    datefmt='%Y-%m-%d %H:%M:%S'
-)
-logger = logging.getLogger(__name__)
+import uvicorn
+from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse
 
-# Initialize FastAPI app
-app = FastAPI(title="StudioMuse Backend API")
-
-# Import LLM service provider and providers
-from llm.llm_service_provider import LLMServiceProvider
-from llm.base_llm import BaseLLM
-from llm.perplexity_llm import PerplexityLLM
 from llm.gemini_llm import GeminiLLM
-from llm.prompts import palette_dm_prompt
+from llm.json_reply_parser import JsonReplyParser, ReplyFormatError
+from llm.llm_types import LLMError, MissingApiKeyError
+from llm.perplexity_llm import PerplexityLLM
+from llm.provider_registry import ProviderDescriptor, ProviderRegistry, UnknownProviderError
+from palette_services import (
+    PaletteDemystifyService,
+    PaletteReplyError,
+    PhysicalPaletteService,
+)
+from schemas import (
+    PaletteDemystifyRequest,
+    PaletteDemystifyResponse,
+    PhysicalPaletteRequest,
+    PhysicalPaletteResponse,
+)
 
-# Register providers
-LLMServiceProvider.register_provider("test-provider", BaseLLM)
-LLMServiceProvider.register_provider("perplexity", PerplexityLLM)
-LLMServiceProvider.register_provider("gemini", GeminiLLM)
 
-# Models for API requests
-class PaletteDemystifyRequest(BaseModel):
-    gimp_palette_colors: Dict[str, Dict[str, float]]
-    physical_palette_data: List[str]
-    llm_provider: str = "gemini"
-    temperature: float = 0.7
+def _error_response(status_code: int, exc: Exception) -> JSONResponse:
+    return JSONResponse(status_code=status_code, content={"detail": str(exc)})
 
-class PhysicalPaletteRequest(BaseModel):
-    entry_text: str
-    llm_provider: str = "perplexity"
-    temperature: float = 0.7
 
-# Health check endpoint
-@app.get("/health")
-def health_check():
-    """Simple health check endpoint"""
-    return {"status": "healthy", "llm_providers": list(LLMServiceProvider._providers.keys())}
+def _respond_unknown_provider(request: Request, exc: Exception) -> JSONResponse:
+    return _error_response(400, exc)
 
-# Configuration endpoint
-@app.get("/config")
-def get_config():
-    """Return the current configuration (excluding sensitive data)"""
-    # Create a sanitized version of the config
-    safe_config = {
-        "api": {
-            "host": "127.0.0.1",
-            "port": 8000
-        },
-        "llm": {
-            "providers": list(LLMServiceProvider._providers.keys()),
-            "default_provider": "gemini",
-            "temperature": 0.7
+
+def _respond_missing_api_key(request: Request, exc: Exception) -> JSONResponse:
+    return _error_response(503, exc)
+
+
+def _respond_upstream_failure(request: Request, exc: Exception) -> JSONResponse:
+    return _error_response(502, exc)
+
+
+_EXCEPTION_HANDLERS: dict[type[Exception], Callable[[Request, Exception], JSONResponse]] = {
+    UnknownProviderError: _respond_unknown_provider,
+    MissingApiKeyError: _respond_missing_api_key,
+    LLMError: _respond_upstream_failure,
+    ReplyFormatError: _respond_upstream_failure,
+    PaletteReplyError: _respond_upstream_failure,
+}
+
+
+def build_default_registry(environ: Mapping[str, str]) -> ProviderRegistry:
+    """Register the real providers. No LLM is built until one is resolved,
+    so importing this module never touches the network or checks keys."""
+    return ProviderRegistry(
+        {
+            "gemini": (
+                ProviderDescriptor("gemini", "Google Gemini"),
+                lambda temperature: GeminiLLM.from_env(temperature, environ),
+            ),
+            "perplexity": (
+                ProviderDescriptor("perplexity", "Perplexity Sonar"),
+                lambda temperature: PerplexityLLM.from_env(temperature, environ),
+            ),
         }
-    }
-    return safe_config
+    )
 
-# Palette demystifier endpoint
-@app.post("/palette/demystify")
-def palette_demystify(request: PaletteDemystifyRequest):
-    """Process a palette demystification request"""
-    logger.info("=== RECEIVED PALETTE DEMYSTIFY REQUEST ===")
-    logger.info(f"GIMP Colors: {len(request.gimp_palette_colors)} colors")
-    logger.info(f"Physical Colors: {len(request.physical_palette_data)} colors")
-    logger.info(f"LLM Provider: {request.llm_provider}")
-    
-    try:
-        # Get LLM instance
-        llm = LLMServiceProvider.get_llm(
-            request.llm_provider, 
-            temperature=request.temperature
-        )
-        logger.info(f"Using LLM: {request.llm_provider}")
-        
-        # Format the prompt
-        prompt = palette_dm_prompt.format(
-            rgb_colors=json.dumps(request.gimp_palette_colors, indent=2),
-            entry_text=json.dumps(request.physical_palette_data, indent=2)
-        )
-        logger.info("Prompt formatted successfully")
-        
-        # Call LLM
-        logger.info("Calling LLM API...")
-        llm_response = llm.call_api(prompt)
-        content = llm_response["text"]
-        raw_response = llm_response["raw_response"]
-        logger.info("LLM API call completed")
-        logger.info(f"LLM response preview: {repr(content[:300])}")
 
+def create_app(registry: ProviderRegistry) -> FastAPI:
+    """Build the app around `registry`: pure wiring, no I/O."""
+    app = FastAPI(title="StudioMuse Backend API", exception_handlers=_EXCEPTION_HANDLERS)
+    parser = JsonReplyParser()
+    demystifier = PaletteDemystifyService(registry, parser)
+    palette_drafter = PhysicalPaletteService(registry, parser)
+
+    @app.get("/health")
+    def health() -> dict[str, Any]:
         return {
-            "success": True,
-            "response": content,
-            "provider": request.llm_provider
+            "status": "ok",
+            "providers": [asdict(descriptor) for descriptor in registry.descriptors()],
         }
-        
-    except Exception as e:
-        logger.error(f"Error in palette demystification: {str(e)}")
-        raise HTTPException(status_code=500, detail=f"Error processing request: {str(e)}")
 
-# Physical palette creation endpoint
-@app.post("/palette/create")
-def create_physical_palette(request: PhysicalPaletteRequest):
-    """Process a physical palette creation request"""
-    logger.info("=== RECEIVED PHYSICAL PALETTE CREATE REQUEST ===")
-    logger.info(f"Entry Text: {request.entry_text}")
-    logger.info(f"LLM Provider: {request.llm_provider}")
-    
-    try:
-        # Get LLM instance
-        llm = LLMServiceProvider.get_llm(
-            request.llm_provider, 
-            temperature=request.temperature
-        )
-        logger.info(f"Using LLM: {request.llm_provider}")
-        
-        # Import the physical palette prompt
-        from llm.prompts import add_physical_palette_prompt
-        
-        # Format the prompt
-        prompt = f"{add_physical_palette_prompt}\n\n The user's physical palette is: {request.entry_text}"
-        logger.info("Prompt formatted successfully")
-        
-        # Call LLM
-        logger.info("Calling LLM API...")
-        content = llm.call_api(prompt)
-        logger.info("LLM API call completed")
-        
-        return {
-            "success": True,
-            "response": content,
-            "provider": request.llm_provider
-        }
-        
-    except Exception as e:
-        logger.error(f"Error in physical palette creation: {str(e)}")
-        raise HTTPException(status_code=500, detail=f"Error processing request: {str(e)}")
+    @app.post("/palette/demystify", response_model=PaletteDemystifyResponse)
+    def demystify(request: PaletteDemystifyRequest) -> PaletteDemystifyResponse:
+        return demystifier.run(request)
 
-# Run the server if executed directly
+    @app.post("/palette/create", response_model=PhysicalPaletteResponse)
+    def create_palette(request: PhysicalPaletteRequest) -> PhysicalPaletteResponse:
+        return palette_drafter.run(request)
+
+    return app
+
+
+app = create_app(build_default_registry(os.environ))
+
+
 if __name__ == "__main__":
-    uvicorn.run("api:app", host="127.0.0.1", port=8000, reload=True)
+    logging.basicConfig(
+        level=logging.INFO,
+        format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
+    )
+    uvicorn.run(app, host="127.0.0.1", port=8000)
