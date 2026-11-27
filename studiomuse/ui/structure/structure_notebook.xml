@@ -146,11 +146,6 @@
                           <object class="GtkComboBoxText" id="unitDropdown">
                             <property name="visible">True</property>
                             <property name="can-focus">False</property>
-                            <items>
-                              <item>cm</item>
-                              <item>in</item>
-                              <item>px</item>
-                            </items>
                           </object>
                           <packing>
                             <property name="expand">False</property>
