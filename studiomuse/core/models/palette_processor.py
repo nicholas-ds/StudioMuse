@@ -12,7 +12,6 @@ from .palette_models import PaletteData, PhysicalPalette, ColorData
 from core.utils.file_io import get_plugin_storage_path, save_json_data, load_json_data
 
 # Configure logging
-logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger("palette_processor")
 
 def log_error(message, exception=None):
