@@ -5,7 +5,7 @@ import os
 from gi.repository import Gtk, Gimp
 from core.utils.logging import log_debug
 from core.utils.ui import UILoader
-from tools.analysis.colorbitmagic.colorBitMagic import ColorBitMagic  # Add this import
+from tools.analysis.colorbitmagic.colorBitMagic import create_color_bit_magic
 
 class WindowManager:
     """
@@ -71,7 +71,7 @@ class WindowManager:
                             # Connect signals based on category
                             if category_id == "analysis":
                                 log_debug("Connecting analysis signals")
-                                color_bit_magic = ColorBitMagic()
+                                color_bit_magic = create_color_bit_magic()
                                 color_bit_magic.set_builder(notebook_builder)
                                 self.tool_handlers["analysis"] = color_bit_magic
                                 notebook_builder.connect_signals(color_bit_magic)
