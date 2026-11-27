@@ -44,8 +44,6 @@ from core.utils.validation import validate_required_field, validate_numeric, val
 
 from tools.structure.harmonicMeasure import HarmonicMeasureUI
 
-from core.settings.settings_manager import SettingsManager
-
 class ProportiaCalculator:
     """Handles measurement calculations using √2 scaling"""
     
@@ -176,24 +174,6 @@ class ProportiaUI:
     def on_calculate_clicked(self, widget):
         """Handle calculation button click or Enter key"""
         input_value = get_widget_value(self.widgets["measurementValueEntry"])
-        
-        # Log current settings from SettingsManager
-        settings_manager = SettingsManager()
-        canvas_settings = settings_manager.canvas_settings
-        
-        # Create detailed settings message
-        if canvas_settings:
-            settings_msg = (
-                f"Canvas Settings:\n"
-                f"- Width: {canvas_settings.width}\n"
-                f"- Height: {canvas_settings.height}\n"
-                f"- Unit: {canvas_settings.unit.value}"
-            )
-        else:
-            settings_msg = "No canvas settings found - using default values"
-            
-        # Log to both logger and Gimp
-        log_info(settings_msg)
         
         if not input_value:
             self.widgets["generatedDimension"].set_text("Enter a value first")

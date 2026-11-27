@@ -1,57 +1,64 @@
+"""Canvas settings value object.
+
+Pure data with guarded (de)serialization; the stored unit text is
+parsed through the shared Unit catalog, and anything unreadable
+falls back to defaults instead of raising.
+"""
+
+import math
 from dataclasses import dataclass
-from enum import Enum
-from typing import Optional, Union, ClassVar
+from typing import Any
 
-class UnitType(Enum):
-    """Valid measurement units"""
-    CM = "cm"
-    INCHES = "inches"
-    PIXELS = "px"  # Add pixels as a unit type
+from core.measure.units import Unit
 
-@dataclass
+_DEFAULT_WIDTH = 800.0
+_DEFAULT_HEIGHT = 600.0
+
+
+@dataclass(frozen=True)
 class CanvasSettings:
-    """Physical canvas dimensions and unit settings"""
+    """Canvas dimensions and the unit they are expressed in."""
+
     width: float
     height: float
-    unit: UnitType
-    pixel_width: Optional[float] = None
-    pixel_height: Optional[float] = None
-    physical_width: Optional[float] = None
-    physical_height: Optional[float] = None
-
-    # Class-level defaults
-    DEFAULT_WIDTH: ClassVar[float] = 800.0
-    DEFAULT_HEIGHT: ClassVar[float] = 600.0
-    DEFAULT_UNIT: ClassVar[UnitType] = UnitType.CM
+    unit: Unit
 
     @classmethod
-    def get_default_settings(cls) -> 'CanvasSettings':
-        """Create default settings instance"""
-        return cls(
-            width=cls.DEFAULT_WIDTH,
-            height=cls.DEFAULT_HEIGHT,
-            unit=cls.DEFAULT_UNIT
+    def default(cls) -> "CanvasSettings":
+        """Return the default 800 x 600 cm settings."""
+        return cls(width=_DEFAULT_WIDTH, height=_DEFAULT_HEIGHT, unit=Unit.CM)
+
+    def is_valid(self) -> bool:
+        """True when both dimensions are finite and positive and the unit is a Unit."""
+        return (
+            isinstance(self.width, (int, float))
+            and isinstance(self.height, (int, float))
+            and math.isfinite(self.width)
+            and math.isfinite(self.height)
+            and self.width > 0
+            and self.height > 0
+            and isinstance(self.unit, Unit)
         )
 
-    def validate(self) -> bool:
-        """Validate canvas settings"""
-        try:
-            return (
-                isinstance(self.width, (int, float)) and
-                isinstance(self.height, (int, float)) and
-                self.width > 0 and
-                self.height > 0 and
-                isinstance(self.unit, UnitType)
-            )
-        except Exception:
-            return False
+    def to_dict(self) -> dict:
+        """Return the JSON-ready representation."""
+        return {
+            "width": self.width,
+            "height": self.height,
+            "unit": self.unit.value,
+        }
 
-    def get_scale_factor(self) -> Optional[float]:
-        """Calculate scale factor between physical and pixel dimensions"""
-        if None in (self.pixel_width, self.pixel_height, self.physical_width, self.physical_height):
-            return None
-            
-        # Use the larger dimension ratio to ensure everything fits
-        width_ratio = self.pixel_width / self.physical_width
-        height_ratio = self.pixel_height / self.physical_height
-        return max(width_ratio, height_ratio)
+    @classmethod
+    def from_dict(cls, data: Any) -> "CanvasSettings":
+        """Build settings from stored JSON; unreadable data gives default()."""
+        try:
+            if not isinstance(data, dict):
+                return cls.default()
+            settings = cls(
+                width=float(data["width"]),
+                height=float(data["height"]),
+                unit=Unit.parse(str(data["unit"])),
+            )
+        except (KeyError, TypeError, ValueError):
+            return cls.default()
+        return settings if settings.is_valid() else cls.default()

@@ -88,17 +88,19 @@ class WindowManager:
                                     notebook_builder.connect_signals(self)
                             elif category_id == "settings":
                                 try:
-                                    from core.settings.settings_controller import SettingsController
-                                    from core.settings.settings_manager import SettingsManager
-                                    settings_controller = SettingsController(
-                                        notebook_builder, 
-                                        SettingsManager()
+                                    from core.measure.number_parser import NumberParser
+                                    from core.settings.settings_panel import SettingsPanel
+                                    from core.settings.settings_store import SettingsService, SettingsStore
+                                    settings_panel = SettingsPanel(
+                                        notebook_builder,
+                                        SettingsService(SettingsStore.for_gimp()),
+                                        NumberParser(),
                                     )
-                                    self.tool_handlers["settings"] = settings_controller
-                                    notebook_builder.connect_signals(settings_controller)
-                                    log_debug("Settings controller initialized")
+                                    self.tool_handlers["settings"] = settings_panel
+                                    notebook_builder.connect_signals(settings_panel)
+                                    log_debug("Settings panel initialized")
                                 except Exception as e:
-                                    error_msg = f"Error initializing settings controller: {str(e)}"
+                                    error_msg = f"Error initializing settings panel: {str(e)}"
                                     Gimp.message(error_msg)
                                     notebook_builder.connect_signals(self)
                             else:

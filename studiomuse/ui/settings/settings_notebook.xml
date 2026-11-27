@@ -129,10 +129,6 @@
                       <object class="GtkComboBoxText" id="canvasPhysicalUnit">
                         <property name="visible">True</property>
                         <property name="can-focus">False</property>
-                        <items>
-                          <item>cm</item>
-                          <item>inches</item>
-                        </items>
                       </object>
                     </child>
                   </object>
