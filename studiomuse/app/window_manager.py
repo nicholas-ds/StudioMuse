@@ -44,7 +44,6 @@ class WindowManager:
         Raises on any shell failure so the caller reports it instead of
         running ``Gtk.main()`` with no window (review 05 B1).
         """
-        # Same widget ids the old core.utils.ui shell loader returned.
         self.main_builder = self.ui_loader.load_main_window()
         self.main_window = self.main_builder.get_object("mainWindow")
         self.main_stack = self.main_builder.get_object("mainStack")

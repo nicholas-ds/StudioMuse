@@ -1,7 +1,6 @@
 """Load Gtk.Builder UI files by path.
 
-Replaces the path handling of ``core.utils.ui.UILoader`` (review 03,
-Structure "Split of core/utils/ui.py"): the UI root directory is injected
+The UI root directory is injected
 instead of derived from this file's location, and a missing XML raises
 ``FileNotFoundError`` naming the path instead of a bare GLib error.
 """

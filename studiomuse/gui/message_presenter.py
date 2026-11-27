@@ -1,7 +1,6 @@
 """Show modal message dialogs.
 
-Merges ``show_message`` and ``DialogBuilder.create_message_dialog`` from
-``core.utils.ui`` (review 03 finding 9): errors get their own dialog type
+Errors get their own dialog type
 so a failure no longer looks like progress text.
 """
 

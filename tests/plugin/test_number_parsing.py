@@ -4,7 +4,6 @@ import pytest
 
 from core.measure.number_parser import NumberParseError, NumberParser
 from core.measure.scaling import ScalingCalculator
-from core.utils.validation import validate_numeric, validate_required_field
 
 
 def make_parser() -> NumberParser:
@@ -56,22 +55,3 @@ class TestScalingCalculator:
     def test_rejects_nan_input(self):
         with pytest.raises(NumberParseError):
             make_calculator().scale_by_sqrt2("nan", "cm")
-
-
-class TestValidation:
-    def test_validate_numeric_rejects_nan(self):
-        is_valid, error_message, parsed = validate_numeric("nan", "w", 0, 100)
-        assert is_valid is False
-        assert error_message is not None
-        assert parsed is None
-
-    def test_validate_numeric_accepts_in_range_value(self):
-        is_valid, error_message, parsed = validate_numeric("50", "w", 0, 100)
-        assert is_valid is True
-        assert error_message is None
-        assert parsed == 50.0
-
-    def test_validate_required_field_rejects_false(self):
-        is_valid, error_message = validate_required_field(False, "x")
-        assert is_valid is False
-        assert error_message == "x is required"

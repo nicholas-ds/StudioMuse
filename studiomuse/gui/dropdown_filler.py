@@ -1,7 +1,6 @@
 """Fill Gtk.ComboBoxText dropdowns and resolve the placeholder selection.
 
-Replaces ``populate_dropdown`` from ``core.utils.ui`` (review 03 finding 4):
-the placeholder is always the first entry and reads back as "no selection",
+The placeholder is always the first entry and reads back as "no selection",
 so a default dropdown can no longer be sent to the backend as if the user
 had made a real choice.
 """

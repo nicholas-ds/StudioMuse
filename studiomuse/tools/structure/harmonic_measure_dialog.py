@@ -1,7 +1,6 @@
 """Dialog that names and files one scaled harmonic measurement.
 
-Replaces HarmonicMeasureUI (harmonicMeasure.py): the value and unit come
-from a ScaleResult computed by core.measure.scaling, the save target is
+The value and unit come from a ScaleResult computed by core.measure.scaling, the save target is
 injected as a callback, and hiding the parent window happens in show()
 so a constructor failure leaves the parent visible.
 """

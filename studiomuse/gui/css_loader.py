@@ -1,8 +1,6 @@
 """Apply plugin CSS to the default screen, once per path.
 
-Merges ``load_css`` and ``load_css_for_plugin`` from ``core.utils.ui``
-(review 03, Structure "Split of core/utils/ui.py"): one loader, no
-fallback-file writing, and the instance remembers loaded paths so the same
+One loader with no fallback-file writing. The instance remembers loaded paths so the same
 CSS is never applied twice on a refresh.
 """
 

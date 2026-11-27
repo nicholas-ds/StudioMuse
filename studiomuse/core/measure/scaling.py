@@ -1,8 +1,5 @@
 """
 Pure sqrt(2) scaling for user measurements.
-
-Behavior copied from ProportiaCalculator.calculate_scaled_measurement
-and structure_utilities.scale_by_sqrt2, without any gi dependency.
 """
 
 from dataclasses import dataclass

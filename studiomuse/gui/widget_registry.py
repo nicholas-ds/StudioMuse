@@ -1,7 +1,6 @@
 """Collect widgets from a Gtk.Builder with a clear failure mode.
 
-Replaces ``collect_widgets`` from ``core.utils.ui`` (review 03 finding 18):
-a missing widget ID raises instead of silently storing ``None``.
+A missing widget ID raises instead of silently storing ``None``.
 """
 
 from __future__ import annotations
