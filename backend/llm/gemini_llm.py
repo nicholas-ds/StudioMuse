@@ -52,7 +52,7 @@ class GeminiLLM(BaseLLM):
     def from_env(cls, temperature: float, environ: Mapping[str, str]) -> "GeminiLLM":
         """Build the default provider from environment variables."""
         settings = LLMSettings(
-            model="gemini-3.1-pro-preview",
+            model="gemini-3.5-flash",
             temperature=temperature,
             max_output_tokens=8192,
             timeout_seconds=120.0,
