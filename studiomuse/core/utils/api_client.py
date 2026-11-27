@@ -1,120 +1,164 @@
-import os
-import json
-import logging
-from typing import Dict, Any, List, Optional
-import sys
-from urllib import request, error
-import urllib.parse
+"""HTTP client for the StudioMuse backend.
 
-# Configure logging
-logging.basicConfig(level=logging.INFO)
-logger = logging.getLogger(__name__)
+Speaks the contract in ``docs/api-contract.md``: UTF-8 JSON in both
+directions and a ``{"detail": ...}`` body on every non-2xx reply. Every
+failure raises :class:`BackendError` with a message meant to be shown to
+the user (review 02 M1/M2/L5, review 01 bug 12).
+"""
+
+import json
+import socket
+import urllib.error
+import urllib.request
+from collections.abc import Callable, Mapping, Sequence
+from typing import Any
+
+DEFAULT_BASE_URL = "http://127.0.0.1:8000"
+BASE_URL_ENV_VAR = "STUDIOMUSE_API_URL"
+START_BACKEND_HINT = "Start it with: cd backend && uvicorn api:app"
+INVALID_REPLY_MESSAGE = "Backend sent an invalid reply"
+
+HEALTH_TIMEOUT_SECONDS = 3.0
+LLM_TIMEOUT_SECONDS = 180.0
+
+
+class BackendError(Exception):
+    """A backend call failed; the message is safe to show to the user."""
+
+
+def _detail_text(item: Any) -> str:
+    """Render one ``detail`` list entry as text, preferring FastAPI's ``msg``."""
+    if isinstance(item, Mapping):
+        return str(item.get("msg", item))
+    return str(item)
+
+
+class HttpJsonTransport:
+    """Send and receive UTF-8 JSON, mapping every failure to BackendError."""
+
+    def __init__(
+        self, base_url: str, urlopen: Callable[..., Any] = urllib.request.urlopen
+    ) -> None:
+        self.base_url = base_url.rstrip("/")
+        self._urlopen = urlopen
+
+    @classmethod
+    def from_environment(cls, environ: Mapping[str, str]) -> "HttpJsonTransport":
+        """Take the base URL from ``STUDIOMUSE_API_URL`` or the default."""
+        return cls(environ.get(BASE_URL_ENV_VAR) or DEFAULT_BASE_URL)
+
+    def get(self, path: str, timeout: float) -> Any:
+        return self._exchange(path, body=None, timeout=timeout)
+
+    def post(self, path: str, body: Mapping[str, Any], timeout: float) -> Any:
+        return self._exchange(path, body=body, timeout=timeout)
+
+    def _exchange(self, path: str, body: Mapping[str, Any] | None, timeout: float) -> Any:
+        payload = None if body is None else json.dumps(body).encode("utf-8")
+        request = urllib.request.Request(
+            self._url_for(path),
+            data=payload,
+            headers={} if payload is None else {"Content-Type": "application/json"},
+            method="GET" if payload is None else "POST",
+        )
+        try:
+            with self._urlopen(request, timeout=timeout) as response:
+                raw = response.read()
+        except urllib.error.HTTPError as error:
+            raise BackendError(f"Backend error {error.code}: {self._detail_of(error)}") from error
+        except (socket.timeout, TimeoutError) as error:
+            raise BackendError(f"The backend did not answer within {timeout:g} seconds") from error
+        except (urllib.error.URLError, ConnectionError) as error:
+            raise BackendError(
+                f"Cannot reach the StudioMuse backend at {self.base_url}. {START_BACKEND_HINT}"
+            ) from error
+        return self._decode(raw)
+
+    def _url_for(self, path: str) -> str:
+        return f"{self.base_url}/{path.lstrip('/')}"
+
+    @staticmethod
+    def _decode(raw: bytes) -> Any:
+        try:
+            return json.loads(raw.decode("utf-8"))
+        except (json.JSONDecodeError, UnicodeDecodeError) as error:
+            raise BackendError(INVALID_REPLY_MESSAGE) from error
+
+    @staticmethod
+    def _detail_of(error: urllib.error.HTTPError) -> str:
+        """Extract the human readable ``detail`` from an error body."""
+        try:
+            payload = json.loads(error.read().decode("utf-8"))
+        except (AttributeError, OSError, json.JSONDecodeError, UnicodeDecodeError):
+            return str(error.reason)
+        if not isinstance(payload, Mapping):
+            return str(error.reason)
+        detail = payload.get("detail")
+        if isinstance(detail, list) and detail:
+            return "; ".join(_detail_text(item) for item in detail)
+        if detail:
+            return str(detail)
+        return str(error.reason)
+
+
+def _palette_colors(colors: Sequence[tuple[float, float, float]]) -> dict[str, dict[str, float]]:
+    """Name sRGB 0..1 triples ``Color 1``.. and add full alpha, per the contract."""
+    return {
+        f"Color {index}": {"R": red, "G": green, "B": blue, "A": 1.0}
+        for index, (red, green, blue) in enumerate(colors, start=1)
+    }
+
 
 class BackendAPIClient:
-    """Client for communicating with the StudioMuse backend API"""
+    """The plugin's high-level calls on the backend contract."""
 
-    def __init__(self, base_url: str = "http://127.0.0.1:8000"):
-        self.base_url = base_url
-        logger.info(f"Initialized API client with base URL: {base_url}")
+    def __init__(self, transport: HttpJsonTransport) -> None:
+        self._transport = transport
 
-    def _make_request(self, endpoint: str, method: str = "GET", data: Dict = None, timeout: int = 30) -> Dict[str, Any]:
-        """Make HTTP request using urllib"""
-        url = f"{self.base_url}/{endpoint.lstrip('/')}"
-        headers = {'Content-Type': 'application/json'}
-        
-        try:
-            if data is not None:
-                data = json.dumps(data).encode('utf-8')
-            
-            req = request.Request(
-                url,
-                data=data,
-                headers=headers,
-                method=method
+    def health(self) -> dict:
+        """Return the ``/health`` body."""
+        reply = self._transport.get("/health", timeout=HEALTH_TIMEOUT_SECONDS)
+        if not isinstance(reply, dict):
+            raise BackendError(INVALID_REPLY_MESSAGE)
+        return reply
+
+    def demystify(
+        self,
+        colors: Sequence[tuple[float, float, float]],
+        physical_names: Sequence[str],
+        provider: str = "gemini",
+        temperature: float = 0.7,
+    ) -> list[dict]:
+        """Map GIMP palette colors to physical palette color names."""
+        if not colors or not physical_names:
+            raise BackendError(
+                "Demystify needs at least one palette color and one physical palette name."
             )
-            
-            with request.urlopen(req, timeout=timeout) as response:
-                response_data = response.read().decode('utf-8')
-                return {"success": True, "response": json.loads(response_data)}
-                
-        except error.HTTPError as e:
-            logger.error(f"HTTP error: {e.code} - {e.reason}")
-            return {"success": False, "error": f"API error: {e.reason}"}
-        except error.URLError as e:
-            logger.error(f"URL error: {e.reason}")
-            return {"success": False, "error": f"Connection error: {e.reason}"}
-        except Exception as e:
-            logger.error(f"Request error: {str(e)}")
-            return {"success": False, "error": str(e)}
+        payload = {
+            "gimp_palette_colors": _palette_colors(colors),
+            "physical_palette_data": list(physical_names),
+            "llm_provider": provider,
+            "temperature": temperature,
+        }
+        reply = self._transport.post("/palette/demystify", payload, timeout=LLM_TIMEOUT_SECONDS)
+        mappings = reply.get("mappings") if isinstance(reply, dict) else None
+        if not isinstance(mappings, list):
+            raise BackendError(INVALID_REPLY_MESSAGE)
+        return mappings
 
-    def health_check(self) -> Dict[str, Any]:
-        return self._make_request("health", timeout=3)
-
-    def get_config(self) -> Dict[str, Any]:
-        try:
-            result = self._make_request("config")
-            if result["success"]:
-                return result["response"]
-            raise Exception(result["error"])
-        except Exception as e:
-            raise Exception(f"Failed to get backend config: {str(e)}")
-
-    def demystify_palette(self, gimp_palette_colors, physical_palette_data):
-        try:
-            from core.models.palette_processor import PaletteProcessor
-
-            # Convert GIMP palette colors to a serializable format
-            serializable_colors = {}
-            for i, color in enumerate(gimp_palette_colors):
-                name = f"Color {i+1}"
-                color_data = PaletteProcessor.convert_gegl_to_color_data(color, name)
-                serializable_colors[name] = {
-                    "R": color_data.rgb["r"],
-                    "G": color_data.rgb["g"],
-                    "B": color_data.rgb["b"],
-                    "A": 1.0
-                }
-
-            payload = {
-                "gimp_palette_colors": serializable_colors,
-                "physical_palette_data": physical_palette_data,
-                "llm_provider": "gemini",
-                "temperature": 0.7
-            }
-
-            logger.info("Sending palette demystification request")
-            api_result = self._make_request("palette/demystify", method="POST", data=payload, timeout=120)
-            
-            # Return in the original format expected by the rest of the code
-            if api_result["success"]:
-                return api_result["response"]
-            else:
-                return {"success": False, "error": api_result["error"]}
-
-        except Exception as e:
-            logger.error(f"Palette demystification error: {e}")
-            return {"success": False, "error": str(e)}
-
-    def create_physical_palette(self, entry_text: str, llm_provider: str = "perplexity", temperature: float = 0.7):
-        try:
-            payload = {
-                "entry_text": entry_text,
-                "llm_provider": llm_provider,
-                "temperature": temperature
-            }
-
-            logger.info(f"Sending request to: {self.base_url}/palette/create")
-            logger.info(f"Payload:\n{json.dumps(payload, indent=2)}")
-
-            result = self._make_request("palette/create", method="POST", data=payload)
-            logger.info(f"API Response: {result}")
-            
-            if result["success"]:
-                return result["response"]
-            else:
-                return {"success": False, "error": result["error"]}
-
-        except Exception as e:
-            logger.error(f"Exception during API call: {e}")
-            return {"success": False, "error": str(e)}
-
+    def create_physical_palette(
+        self, entry_text: str, provider: str = "perplexity", temperature: float = 0.7
+    ) -> dict:
+        """Build a physical palette from free text such as a paint set name."""
+        if not entry_text.strip():
+            raise BackendError("Enter the text describing the palette set first.")
+        payload = {
+            "entry_text": entry_text,
+            "llm_provider": provider,
+            "temperature": temperature,
+        }
+        reply = self._transport.post("/palette/create", payload, timeout=LLM_TIMEOUT_SECONDS)
+        palette = reply.get("palette") if isinstance(reply, dict) else None
+        if not isinstance(palette, dict):
+            raise BackendError(INVALID_REPLY_MESSAGE)
+        return palette
