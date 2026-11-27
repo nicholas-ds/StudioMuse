@@ -1,8 +1,17 @@
 """Data models for measurement and proportion tools."""
 from datetime import datetime
 import json
-from typing import List, Dict, Optional, Any, Union
+import logging
+import math
 from dataclasses import dataclass, field, asdict
+from typing import Any, Dict, List, Optional
+
+_LOGGER = logging.getLogger(__name__)
+
+
+class MeasurementLoadError(ValueError):
+    """Raised when measurement JSON text cannot be parsed."""
+
 
 @dataclass
 class Measurement:
@@ -14,17 +23,37 @@ class Measurement:
     visible: bool = True
     color: str = "#FFFFFF"
     notes: Optional[str] = None
-    
+
     def to_dict(self) -> Dict[str, Any]:
         """Convert to dictionary."""
         return asdict(self)
-    
+
     @classmethod
-    def from_dict(cls, data: Dict[str, Any]) -> "Measurement":
-        """Create a Measurement from a dictionary."""
+    def from_dict(cls, data: Dict[str, Any]) -> Optional["Measurement"]:
+        """Create a Measurement from a dictionary, or None for an unusable value.
+
+        A "value" that is not a finite number (for example "abc", None, "nan"
+        or "inf") returns None instead of raising, so one bad row cannot crash
+        loading a whole file.
+        """
+        raw_value = data.get("value", 0.0)
+        try:
+            value = float(raw_value)
+        except (TypeError, ValueError):
+            _LOGGER.warning(
+                "Skipping measurement %r: value %r is not a number",
+                data.get("name"), raw_value,
+            )
+            return None
+        if not math.isfinite(value):
+            _LOGGER.warning(
+                "Skipping measurement %r: value %r is not finite",
+                data.get("name"), raw_value,
+            )
+            return None
         return cls(
             name=data.get("name", "Unnamed"),
-            value=float(data.get("value", 0.0)),
+            value=value,
             unit=data.get("unit", "cm"),
             group=data.get("group", "Default"),
             visible=data.get("visible", True),
@@ -40,23 +69,23 @@ class MeasurementCollection:
     description: Optional[str] = None
     created_date: str = field(default_factory=lambda: datetime.now().isoformat())
     version: str = "1.0.0"
-    
+
     def add_measurement(self, measurement: Measurement) -> None:
         """Add a measurement to the collection."""
         self.measurements.append(measurement)
-    
+
     def get_measurement_count(self) -> int:
         """Return the number of measurements in the collection."""
         return len(self.measurements)
-    
+
     def get_groups(self) -> List[str]:
         """Get a unique list of measurement groups."""
         return sorted(list(set(m.group for m in self.measurements)))
-    
+
     def get_measurements_by_group(self, group: str) -> List[Measurement]:
         """Get all measurements in a specific group."""
         return [m for m in self.measurements if m.group == group]
-    
+
     def to_dict(self) -> Dict[str, Any]:
         """Convert to dictionary."""
         return {
@@ -66,38 +95,49 @@ class MeasurementCollection:
             "created_date": self.created_date,
             "version": self.version
         }
-    
+
     def to_json(self) -> str:
         """Convert to JSON string."""
         return json.dumps(self.to_dict(), indent=2)
-    
+
     @classmethod
     def from_dict(cls, data: Dict[str, Any]) -> "MeasurementCollection":
         """Create a MeasurementCollection from a dictionary."""
         # Handle older format which was just a list of measurements
         if isinstance(data, list):
-            measurements = [Measurement.from_dict(m) for m in data]
             return cls(
                 name="Imported Measurements",
-                measurements=measurements
+                measurements=_measurements_from(data),
             )
-        
+
         # Handle collection format
-        measurements = [Measurement.from_dict(m) for m in data.get("measurements", [])]
         return cls(
             name=data.get("name", "Unknown"),
-            measurements=measurements,
+            measurements=_measurements_from(data.get("measurements", [])),
             description=data.get("description"),
             created_date=data.get("created_date", datetime.now().isoformat()),
             version=data.get("version", "1.0.0")
         )
-    
+
     @classmethod
     def from_json(cls, json_str: str) -> "MeasurementCollection":
-        """Create a MeasurementCollection from a JSON string."""
+        """Create a MeasurementCollection from a JSON string.
+
+        Raises MeasurementLoadError on invalid JSON instead of returning an
+        empty collection, so a corrupt file is never overwritten by a save.
+        """
         try:
             data = json.loads(json_str)
-            return cls.from_dict(data)
-        except json.JSONDecodeError:
-            # Return empty collection on error
-            return cls(name="Error Loading")
+        except json.JSONDecodeError as error:
+            raise MeasurementLoadError(f"Invalid measurement JSON: {error}") from error
+        if not isinstance(data, (dict, list)):
+            raise MeasurementLoadError(
+                f"Measurement JSON must be an object or a list, got {type(data).__name__}"
+            )
+        return cls.from_dict(data)
+
+
+def _measurements_from(rows: List[Any]) -> List[Measurement]:
+    """Parse measurement rows, skipping the ones with unusable values."""
+    measurements = (Measurement.from_dict(row) for row in rows)
+    return [measurement for measurement in measurements if measurement is not None]
