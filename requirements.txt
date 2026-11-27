@@ -1,5 +1,0 @@
-# GIMP plugin dependencies
-pydantic
-requests
-google-genai
-fastapi

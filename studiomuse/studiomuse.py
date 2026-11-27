@@ -41,7 +41,7 @@ try:
     from gi.repository import Gtk, GLib, Gio
     
     # Only import after paths are set
-    from core.window_manager import WindowManager
+    from app.window_manager import WindowManager
 except Exception as e:
     # Print detailed import error to help with debugging
     error_trace = traceback.format_exc()

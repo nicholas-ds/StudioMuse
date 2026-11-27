@@ -3,7 +3,7 @@
 
 import os
 from gi.repository import Gtk, Gimp
-from .utils.ui import UILoader  # New utility class we should create
+from core.utils.ui import UILoader
 from tools.analysis.colorbitmagic.colorBitMagic import ColorBitMagic  # Add this import
 
 class WindowManager:
@@ -90,8 +90,8 @@ class WindowManager:
                                     notebook_builder.connect_signals(self)
                             elif category_id == "settings":
                                 try:
-                                    from core.setttings.settings_controller import SettingsController
-                                    from core.setttings.settings_manager import SettingsManager
+                                    from core.settings.settings_controller import SettingsController
+                                    from core.settings.settings_manager import SettingsManager
                                     settings_controller = SettingsController(
                                         notebook_builder, 
                                         SettingsManager()

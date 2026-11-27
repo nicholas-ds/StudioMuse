@@ -48,7 +48,13 @@ StudioMuse/ProjectOverview.md
 StudioMuse/docs/errorLog.txt
 *.cursorrules
 StudioMuse/vendored/
-studioMuse/vendored/
 
 # Ignore phase2Refactor documentation
 StudioMuse/docs/
+
+# Local tooling
+.venv/
+.claude/settings.local.json
+*~
+logs/
+briefs/

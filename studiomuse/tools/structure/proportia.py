@@ -44,7 +44,7 @@ from core.utils.validation import validate_required_field, validate_numeric, val
 
 from tools.structure.harmonicMeasure import HarmonicMeasureUI
 
-from core.setttings.settings_manager import SettingsManager
+from core.settings.settings_manager import SettingsManager
 
 class ProportiaCalculator:
     """Handles measurement calculations using √2 scaling"""
