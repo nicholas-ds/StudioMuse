@@ -30,29 +30,18 @@ Matches colors from a reference image to a physical art supply palette. First, g
 
 ## Setup
 
-### Environment Variables
-
-```bash
-export GEMINI_API_KEY='your-gemini-key'
-export PERPLEXITY_KEY='your-perplexity-key'
-```
-
 ### Install the Plugin
 
 ```bash
-# macOS/Linux
-bash studiomuse/install.sh
-
-# Windows (Git Bash)
-bash studiomuse/install_windows.sh
+bash scripts/install.sh
 ```
 
-Manual (Windows): copy the `studiomuse` folder to `%APPDATA%\GIMP\3.0\plug-ins\`.
+This works on Windows (Git Bash), macOS, and Linux. The script refuses to run while GIMP is open. It never kills or starts GIMP. It copies only plugin code. `--dry-run` shows what it would copy. `GIMP_PLUGIN_DIR` overrides the destination.
 
 ### Run the Backend
 
 ```bash
-cd studiomuse/backend
+cd backend
 pip install -r requirements.txt
 uvicorn api:app --reload
 ```
@@ -61,10 +50,42 @@ uvicorn api:app --reload
 
 Open GIMP → open any image → **Extensions > StudioMuse > StudioMuse Suite**
 
+## User data
+
+Settings, saved measurements, physical palettes, and logs live in `studiomuse/` inside the GIMP user folder (`%APPDATA%\GIMP\3.0\studiomuse` on Windows). This folder is outside `plug-ins/`, so reinstalling keeps your data. Data from older versions stored in `plug-ins/` is copied over on first use.
+
+## Configuration
+
+Set these environment variables before you start GIMP and the backend.
+
+```bash
+export GEMINI_API_KEY='your-gemini-key'
+export PERPLEXITY_KEY='your-perplexity-key'
+```
+
+`STUDIOMUSE_API_URL` sets the backend URL for the plugin. It defaults to `http://127.0.0.1:8000`.
+
 ## How ColorBitMagic Works
 
 1. **Create a physical palette**: describe your art supplies (brand, size, product name) and the LLM generates a color list you can save for reuse.
 2. **Demystify your palette**: select a GIMP palette and a saved physical palette, then submit. The LLM maps each digital color to the closest physical color in your set, with mixing suggestions where needed.
+
+## Tests
+
+```bash
+pip install -r requirements-dev.txt
+python -m pytest
+```
+
+Run this from the repo root. It covers plugin logic and the backend.
+
+GIMP smoke check with GIMP's bundled Python:
+
+```bash
+"<GIMP install>/bin/python.exe" tests/gimp/smoke_import.py
+```
+
+It prints `SMOKE OK` on success. Inside GIMP: **Extensions > StudioMuse > StudioMuse Test** builds every tab and reports failures.
 
 ## License
 
