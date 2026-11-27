@@ -146,6 +146,23 @@ class TestBackgroundTaskRunner:
         assert isinstance(error, ValueError)
         assert str(error) == "bad input"
 
+    def test_error_reaches_on_error_when_delivery_runs_later(self):
+        """GLib runs the callback after the worker's except block has ended."""
+        scheduled: list = []
+        delivered: list = []
+        runner = BackgroundTaskRunner(
+            schedule=scheduled.append, start=lambda worker: worker()
+        )
+
+        def work() -> int:
+            raise ValueError("backend failed")
+
+        runner.run(work, delivered.append, delivered.append)
+        scheduled[0]()
+
+        assert len(delivered) == 1
+        assert str(delivered[0]) == "backend failed"
+
     def test_scheduled_callable_returns_false_so_glib_runs_it_once(self):
         scheduled: list = []
         runner = BackgroundTaskRunner(

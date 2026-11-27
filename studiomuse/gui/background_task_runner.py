@@ -40,7 +40,10 @@ class BackgroundTaskRunner:
             try:
                 result = work()
             except Exception as error:  # delivered to on_error, never re-raised
-                self._schedule(self._once(lambda: on_error(error)))
+                # Bind now: Python unbinds ``error`` when this block ends,
+                # before GLib runs the scheduled callback.
+                failure = error
+                self._schedule(self._once(lambda: on_error(failure)))
             else:
                 self._schedule(self._once(lambda: on_done(result)))
 
