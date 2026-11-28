@@ -28,6 +28,10 @@ FastAPI Backend (localhost:8000)
 **ColorBitMagic**  
 Matches colors from a reference image to a physical art supply palette. First, generate a digital copy of your physical palette (e.g. "Mont Marte 52 Piece Oil Pastel Kit"). Then run palette demystification. The LLM gives a color match and mixing suggestions for each color in your GIMP palette.
 
+![Add Palette: the LLM builds a color list from a physical paint set name](docs/images/add-palette.png)
+
+![Palette Demystify: each GIMP palette color with its physical match and mixing suggestions](docs/images/palette-demystify.png)
+
 ## Setup
 
 ### Install the Plugin
@@ -66,6 +70,12 @@ export PERPLEXITY_KEY='your-perplexity-key'
 `STUDIOMUSE_API_URL` sets the backend URL for the plugin. It defaults to `http://127.0.0.1:8000`.
 
 ## How ColorBitMagic Works
+
+**Prerequisite: a GIMP palette.** ColorBitMagic reads the colors from a palette you make in GIMP. To make one:
+
+- **From an image:** open the Palettes dialog (**Windows > Dockable Dialogs > Palettes**), right-click the list and choose **Import Palette...**, then pick the image as the source.
+- **From part of an image:** to analyze one area only (a face, a sky), select it first with the Free Select (Lasso) tool. Then use **Import Palette...** as above and check **Selected pixels only**. The palette holds only the colors inside your selection.
+- **By hand:** in the Palettes dialog, right-click and choose **New Palette**. Pick colors from your reference with the Color Picker tool, then click **+** in the Palette Editor to add the foreground color.
 
 1. **Create a physical palette**: describe your art supplies (brand, size, product name) and the LLM generates a color list you can save for reuse.
 2. **Demystify your palette**: select a GIMP palette and a saved physical palette, then submit. The LLM maps each digital color to the closest physical color in your set, with mixing suggestions where needed.
